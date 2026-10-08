@@ -78,8 +78,8 @@ If the file is missing, is not valid JSON, or has any broken rule, the mod block
 
 ## Seeing what was blocked
 
-- A toast appears each time a command is blocked.
-- `/blocked` says where the rules come from, then opens a pane listing recent blocks: time, rule and command, with counts for this session, all time and each rule.
+- A toast appears each time a command is blocked, showing the command (cut at 80 characters) and the rules that blocked it.
+- `/blocked` names the last command blocked, then opens a pane listing recent blocks: time, rule and command, with counts for this session, all time and each rule. It mentions the rules file only when the file is missing or broken.
 - History is kept across sessions, up to the last 500 blocks.
 
 ## If it breaks

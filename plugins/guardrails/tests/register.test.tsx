@@ -106,23 +106,51 @@ test('the deny still holds when the history cannot be written', WITH_FILE, async
   expect(JSON.stringify(ran)).toContain('Use Edit. (src/main.ts)')
 })
 
-test('/blocked and the pane report the rules file and what was blocked', WITH_FILE, async ($, on) => {
+test('each block toasts the command it blocked and the rule', WITH_FILE, async ($, on) => {
+  mock.clock(on)
+  mock.store(on)
+  rulesFile(on, RULES)
+  bashTool(on, [])
+  const toasts: string[] = []
+  on('ui.toast', (_$, e) => {
+    toasts.push(e.text)
+    return { value: undefined } as never
+  })
+
+  await $.tool.call({ tool: 'Bash', command: 'sed -i s/a/b/ src/main.ts' })
+  await $.tool.call({ tool: 'Bash', command: `until true; do :; done\necho ${'x'.repeat(100)}` })
+  await $.tool.call({ tool: 'Bash', command: 'ls -la' })
+
+  const head = 'until true; do :; done ⏎ echo '
+  expect(toasts).toEqual([
+    'guardrails blocked: sed -i s/a/b/ src/main.ts (source-writes)',
+    `guardrails blocked: ${head}${'x'.repeat(79 - head.length)}… (wait-loops)`,
+  ])
+})
+
+test('/blocked and the pane report what was blocked, not the rule count', WITH_FILE, async ($, on) => {
   mock.clock(on, { now: Date.UTC(2026, 9, 1, 21, 14) })
   mock.store(on)
   on('ui.open', () => ({ value: { isPlaced: true } }))
   rulesFile(on, RULES)
   bashTool(on, [])
 
+  const before = await $.command.run({ command: 'blocked', args: '' } as never)
+  expect(before.text).toBe('Nothing blocked yet. 0 blocked this session, 0 all time.')
+
   await $.tool.call({ tool: 'Bash', command: 'sed -i s/a/b/ src/main.ts' })
   await $.tool.call({ tool: 'Bash', command: 'until true; do :; done' })
   await $.tool.call({ tool: 'Bash', command: 'ls -la' })
 
   const ran = await $.command.run({ command: 'blocked', args: '' } as never)
-  expect(ran.text).toBe('3 rules from /home/u/rules.json. 2 blocked this session, 2 all time.')
+  expect(ran.text).toBe(
+    `Last blocked at ${new Date(Date.UTC(2026, 9, 1, 21, 14)).toTimeString().slice(0, 5)}: until true; do :; done (wait-loops). 2 blocked this session, 2 all time.`,
+  )
+  expect(ran.text).not.toContain('rules from')
 
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ plugin: 'guardrails', surface, component: 'Pane', requestId: 'blocked', props: PANE_PROPS })
-    expect(await ui.find({ type: 'Text', text: '3 rules from /home/u/rules.json.' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: '3 rules from /home/u/rules.json.' })).toBeUndefined()
     expect(await ui.find({ type: 'Text', text: 'This session 2 · all time 2' })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: 'sed -i s/a/b/ src/main.ts' })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: 'source-writes 1 · wait-loops 1' })).toBeDefined()

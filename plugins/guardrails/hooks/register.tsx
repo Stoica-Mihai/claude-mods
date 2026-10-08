@@ -17,12 +17,17 @@ const time = (at: number): string => new Date(at).toTimeString().slice(0, 5)
 
 const oneLine = (text: string): string => text.replace(/\s*\n\s*/g, ' ⏎ ')
 
-const describe = ({ path, ruleCount, errors }: GuardrailsStatus): string =>
+const clip = (text: string, width: number): string => (text.length > width ? `${text.slice(0, width - 1)}…` : text)
+
+const blockedLine = (block: GuardrailsBlock): string => `${clip(oneLine(block.command), 80)} (${block.rules.join(', ')})`
+
+// Only a missing or broken rules file is worth reporting; a working one is silent.
+const isHealthy = ({ path, errors }: GuardrailsStatus): boolean => path !== '' && errors.length === 0
+
+const describe = ({ path, errors }: GuardrailsStatus): string =>
   path === ''
     ? 'No rules file is set, so nothing is blocked. Set rulesFile with /plugin configure guardrails@claude-mods.'
-    : errors.length > 0
-      ? `The rules file ${path} has errors, so nothing is blocked: ${errors.join('; ')}`
-      : `${ruleCount} rule${ruleCount === 1 ? '' : 's'} from ${path}.`
+    : `The rules file ${path} has errors, so nothing is blocked: ${errors.join('; ')}`
 
 // The module's view of the rules file; a reload starts these over and session.start fills them again.
 let setting = ''
@@ -103,7 +108,7 @@ export const register: Register = (on, options) => {
       })
       await $.store.set('history', kept)
       await $.store.set('totals', counted)
-      $.ui.toast(`guardrails blocked: ${block.rules.join(', ')} — /blocked to review`)
+      $.ui.toast(`guardrails blocked: ${blockedLine(block)}`)
     } catch {}
 
     return { deny: record.reason }
@@ -116,9 +121,13 @@ export const register: Register = (on, options) => {
   on('command.run', { command: 'blocked' }, async $ => {
     await load($).catch(() => {})
     const opened = await $.ui.open({ id: PANE, title: 'Blocked' })
+    const state = await read($, status)
+    const last = (await read($, history)).at(-1)
     const thisSession = (await read($, session)).length
     const allTime = Object.values(await read($, totals)).reduce((a, b) => a + b, 0)
-    const summary = `${describe(await read($, status))} ${thisSession} blocked this session, ${allTime} all time.`
+    const lead = isHealthy(state) ? '' : `${describe(state)} `
+    const latest = last === undefined ? 'Nothing blocked yet.' : `Last blocked at ${time(last.at)}: ${blockedLine(last)}.`
+    const summary = `${lead}${latest} ${thisSession} blocked this session, ${allTime} all time.`
 
     return { text: opened.isPlaced ? summary : `${summary} The pane is waiting: ${opened.reason}` }
   })
@@ -137,9 +146,7 @@ export const register: Register = (on, options) => {
 
     return (
       <Box flexDirection="column">
-        <Text color={state.errors.length > 0 ? 'red' : undefined} dimColor={state.errors.length === 0}>
-          {describe(state)}
-        </Text>
+        {!isHealthy(state) && <Text color="red">{describe(state)}</Text>}
         <Text bold>
           This session {thisSession.length} · all time {allTime}
         </Text>
