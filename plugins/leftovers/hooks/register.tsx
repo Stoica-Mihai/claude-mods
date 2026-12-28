@@ -35,10 +35,10 @@ async function rescan($: EngineInterface): Promise<LeftoversScan> {
   return next
 }
 
-// Stops one process by pid, after checking it is still the tagged, detached process the scan saw.
+// Stops one process by pid, after checking it is still a leftover.
 async function stop($: EngineInterface, id: string): Promise<void> {
   const before = await rescan($)
-  const proc = before.procs.find(one => one.id === id && !one.isAttached)
+  const proc = leftovers(before.procs, null).find(one => one.id === id)
   if (proc === undefined) return
   await $.process.run(['kill', String(proc.pid)]).catch(() => null)
   await rescan($)
@@ -109,21 +109,20 @@ export const register: Register = (on, options) => {
   on('command.run', { command: 'leftovers' }, async $ => {
     const found = await rescan($)
     const opened = await $.ui.open({ id: PANE, title: 'Leftovers' })
-    const detached = leftovers(found.procs, null).length
-    const tasks = byCall(found.procs.filter(proc => proc.isAttached)).length
+    const left = leftovers(found.procs, null)
+    const tasks = byCall(found.procs.filter(proc => !left.includes(proc))).length
     const summary =
       found.error !== null
         ? `Could not list processes: ${found.error}`
-        : `${detached} left running, ${tasks} background task${tasks === 1 ? '' : 's'}.`
+        : `${left.length} left running, ${tasks} background task${tasks === 1 ? '' : 's'}.`
     return { text: opened.isPlaced ? summary : `${summary} The pane is waiting: ${opened.reason}` }
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const { Box, Button, Text } = $.ui.resolve(e)
     const found = await read($, scan)
-    const detached = found.procs.filter(proc => !proc.isAttached)
-    const attached = found.procs.filter(proc => proc.isAttached)
-    const tasks = byCall(attached)
+    const left = leftovers(found.procs, null)
+    const tasks = byCall(found.procs.filter(proc => !left.includes(proc)))
     const width = Math.max(20, e.props.bodyColumns - 18)
     const time = found.at === 0 ? 'not scanned yet' : `scanned ${new Date(found.at).toTimeString().slice(0, 8)}`
 
@@ -133,12 +132,12 @@ export const register: Register = (on, options) => {
           <Text dimColor>{time} </Text>
           <Button key="refresh" label="Refresh" onPress={() => rescan($)} />
           <Text> </Text>
-          <Button key="stop-all" label="Stop all" dimColor={detached.length === 0} onPress={() => stopAll($)} />
+          <Button key="stop-all" label="Stop all" dimColor={left.length === 0} onPress={() => stopAll($)} />
         </Box>
         {found.error !== null && <Text color="red">{found.error}</Text>}
-        <Text bold>Left running ({detached.length})</Text>
-        {detached.length === 0 && <Text dimColor>None.</Text>}
-        {detached.map(proc => (
+        <Text bold>Left running ({left.length})</Text>
+        {left.length === 0 && <Text dimColor>None.</Text>}
+        {left.map(proc => (
           <Box key={proc.id}>
             <Button key={`stop-${proc.pid}`} label="Stop" onPress={() => stop($, proc.id)} />
             <Text> {proc.pid} </Text>

@@ -10,8 +10,8 @@ While a Bash call runs, the mod sets `CLAUDE_LEFTOVERS_TAG` to a value unique to
 
 At the end of each turn, it sorts the tagged processes that are still alive into two groups:
 
-- **Left running:** detached from Claude Code, for example started with `nohup … &`, `setsid` or `wezterm start`. These are the leftovers.
-- **Under background tasks:** still under Claude Code, such as a command run with `run_in_background`. These are reported in the pane only, because Claude Code tracks them itself.
+- **Left running:** detached from Claude Code, for example started with `nohup … &`, `setsid` or `wezterm start`, and nothing else of the same Bash call runs any more. These are the leftovers.
+- **Under background tasks:** still under Claude Code, such as a command run with `run_in_background`, and whatever such a command has detached so far. Chrome's crash handler detaches itself at once and ends with the browser, so it only counts as left running if it outlives the command. These are reported in the pane only, because Claude Code tracks them itself.
 
 ## What happens to a leftover
 

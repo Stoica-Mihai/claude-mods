@@ -5,6 +5,8 @@ export type LeftoversProc = {
   pid: number
   ppid: number
   isAttached: boolean
+  isCommand: boolean
+  calls: number[]
   startedAt: number
   args: string
   from: string | null
