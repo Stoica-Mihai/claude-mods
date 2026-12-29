@@ -39,6 +39,10 @@ There are three kinds of rule.
 
 Blocks a command when any `match` pattern matches and no `unless` pattern does. Both take one pattern or a list.
 
+With `"skipText": true` the patterns see only what a shell runs. Quoted text, here-documents and comments are left out, so `git commit -m "A & B"` or writing a script into a file does not count. What is handed to a shell to run is still read, on lines of its own: `bash -c '...'`, `ssh host '...'`, `eval`, `trap`, a here-document or a pipe into `sh`, and `$(...)` or backticks inside double quotes. A command that cannot be followed is read whole.
+
+It reads text, so it is a speed bump: a command kept in a variable, run from another language, or written to a script that runs later is not seen.
+
 ### `source-writes`
 
 Blocks writing a source file through the shell: `sed -i`, `perl -i`, redirects, `cp`, `mv`, `tee`, `dd`, `truncate`, `ln -sf`, `patch`, Python and Node file writes, and `curl -o`/`wget -O`. The denial ends with the path it found, in brackets.

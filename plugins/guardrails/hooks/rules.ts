@@ -1,9 +1,18 @@
 // The rule engine: compiles a user's rules file and checks Bash commands against it. It ships no rules.
 // Every regex is JavaScript syntax and is applied line by line, the way grep reads a command.
 
+import { asRun } from './shell-text'
+
 export type Patterns = string | string[]
 
-export type PatternRule = { kind: 'pattern'; name: string; match: Patterns; unless?: Patterns; reason: string }
+export type PatternRule = {
+  kind: 'pattern'
+  name: string
+  match: Patterns
+  unless?: Patterns
+  skipText?: boolean
+  reason: string
+}
 
 export type SourceWritesRule = {
   kind: 'source-writes'
@@ -56,8 +65,11 @@ const list = (patterns: Patterns | undefined): string[] =>
 function pattern(rule: PatternRule): Compiled['check'] {
   const match = list(rule.match).map(source => new RegExp(source))
   const unless = list(rule.unless).map(source => new RegExp(source))
-  return command =>
-    match.some(re => anyLine(command, re)) && !unless.some(re => anyLine(command, re)) ? rule.reason : null
+  if (rule.skipText !== undefined && typeof rule.skipText !== 'boolean') throw new Error('"skipText" must be true or false')
+  return command => {
+    const text = rule.skipText === true ? asRun(command) : command
+    return match.some(re => anyLine(text, re)) && !unless.some(re => anyLine(text, re)) ? rule.reason : null
+  }
 }
 
 // source-writes: writing a source file through the shell. Reads text, so expansion and scripts get through.

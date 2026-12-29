@@ -121,6 +121,76 @@ describe('rule kinds', () => {
     expect(run('cp /tmp/a.ts src/a.ts')).toEqual(['no (src/a.ts)'])
   })
 
+  // A rule with skipText, over the commands that must pass and those that must not.
+  const blocksAmp = only({ kind: 'pattern', name: 'amp', match: '(^|[^&>|<])&(?=\\s|$|[)}])', skipText: true, reason: 'no' })
+  const passing = (commands: string[]) => commands.filter(command => blocksAmp(command).length > 0)
+  const blocked = (commands: string[]) => commands.filter(command => blocksAmp(command).length === 0)
+
+  test('skipText: what is only written down is not a command', async () => {
+    expect(
+      passing([
+        'echo "A & B"',
+        "git commit -m 'wait & see'",
+        "cat > /tmp/justfile <<'EOF'\n    timeout 5 x </dev/null &\n    group=$!\nEOF",
+        'cat <<EOF >> notes.md\nfish & chips\nEOF',
+        'cat <<-EOF\n\ttom & jerry\n\tEOF',
+        "cat <<'A' <<'B'\none & two\nA\nthree & four\nB",
+        'ls # then run x &',
+        "printf '%s\\n' $'it\\'s & that'",
+        'grep -c "a & b" "my file"',
+        "python3 -I - <<'E'\nprint('a & b')\nE",
+        'echo "$(date) & more"',
+        'x=$((1<<4)); echo "y & z"',
+        'git commit -q -m "$(cat <<\'EOF\'\nfix: a & b (c)\n\nIt\'s done & dusted.\nEOF\n)"',
+        "find . -name 'a & b'",
+      ]),
+    ).toEqual([])
+  })
+
+  test('skipText: what the shell runs is still read', async () => {
+    expect(
+      blocked([
+        'sleep 9 &',
+        'echo "a" & echo b',
+        "bash -c 'sleep 9 &'",
+        'sh -c "sleep 9 &"',
+        '"bash" -c \'sleep 9 &\'',
+        "/usr/bin/env bash -lc 'sleep 9 &'",
+        "ssh host 'sleep 9 &'",
+        "eval 'sleep 9 &'",
+        "bash <<'EOF'\nsleep 9 &\nEOF",
+        "cat <<'EOF' | sh\nsleep 9 &\nEOF",
+        "echo 'sleep 9 &' | bash",
+        "bash <<< 'sleep 9 &'",
+        'echo "$(sleep 9 & echo done)"',
+        'echo "`sleep 9 &`"',
+        'cat <<EOF\n$(sleep 9 &)\nEOF',
+        "cat <<'EOF'\ntext\nEOF\nsleep 9 &",
+        'echo \\" sleep 9 & echo \\"',
+        "x=$((1<<4))\nsleep 9 &",
+        "find . -exec sh -c 'sleep 9 &' \\;",
+        '"$SHELL" -c \'sleep 9 &\'',
+        "source <(echo 'sleep 9 &')",
+        "echo $(date)#; sleep 9 &",
+        "cat <<'EOF' |\nsleep 9 &\nEOF\nbash",
+        "(echo 'sleep 9 &') | sh",
+        "bash -c \\\n'sleep 9 &'",
+      ]),
+    ).toEqual([])
+  })
+
+  test('skipText: a command that cannot be followed is read whole', async () => {
+    expect(blocked(['echo "open & quote', "cat <<'EOF'\nno end & here", "echo 'a & b"])).toEqual([])
+  })
+
+  test('skipText is off unless a rule sets it, and takes only true or false', async () => {
+    const plain = only({ kind: 'pattern', name: 'amp', match: 'a & b', reason: 'no' })
+    expect(plain('echo "a & b"')).toEqual(['no'])
+    expect(compile({ rules: [{ kind: 'pattern', name: 'amp', match: 'x', skipText: 'yes', reason: 'no' }] }).errors).toEqual([
+      'rule 1 (amp): "skipText" must be true or false',
+    ])
+  })
+
   test('contained: the first missing part names the denial, and the job cap follows the cores', async () => {
     const run = only({
       kind: 'contained',
